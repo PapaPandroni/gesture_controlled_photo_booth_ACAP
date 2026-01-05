@@ -16,6 +16,7 @@ DEBUG_DIR = debug
 PKGS = gio-2.0 vdostream
 
 # Libraries (will be added as needed in later phases)
+LDLIBS += -ljansson          # Phase 2: Configuration system
 # LDLIBS += -lmicrohttpd  # Phase 7: Web server
 # LDLIBS += -lqrencode     # Phase 6: QR generation
 # LDLIBS += -ljpeg -lpng   # Phase 4/5: Image handling
