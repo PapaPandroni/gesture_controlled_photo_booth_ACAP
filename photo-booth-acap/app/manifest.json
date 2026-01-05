@@ -8,6 +8,25 @@
       "embeddedSdkVersion": "3.0",
       "runMode": "respawn",
       "version": "1.0.0"
+    },
+    "configuration": {
+      "httpConfig": [
+        {
+          "name": "index.cgi",
+          "type": "fastCgi",
+          "access": "viewer"
+        },
+        {
+          "name": "photo.cgi",
+          "type": "fastCgi",
+          "access": "viewer"
+        },
+        {
+          "name": "qr.cgi",
+          "type": "fastCgi",
+          "access": "viewer"
+        }
+      ]
     }
   }
 }
