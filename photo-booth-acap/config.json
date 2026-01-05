@@ -22,5 +22,10 @@
   "webserver": {
     "port": 8080,
     "enable_cors": true
+  },
+  "camera": {
+    "width": 3840,
+    "height": 2160,
+    "framerate": 10
   }
 }

@@ -25,6 +25,11 @@
           "name": "qr.cgi",
           "type": "fastCgi",
           "access": "viewer"
+        },
+        {
+          "name": "capture.cgi",
+          "type": "fastCgi",
+          "access": "viewer"
         }
       ]
     }

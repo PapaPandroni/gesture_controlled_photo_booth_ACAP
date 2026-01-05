@@ -6,8 +6,9 @@
 #include <stdbool.h>
 
 // Initialize web server with configuration
+// components_ready: signals whether image capture components are initialized
 // Returns 0 on success, -1 on error
-int webserver_init(const WebServerConfig *config);
+int webserver_init(const WebServerConfig *config, bool components_ready);
 
 // Start the web server (blocking or threaded)
 // Returns 0 on success, -1 on error

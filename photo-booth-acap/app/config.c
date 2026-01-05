@@ -28,6 +28,11 @@ void config_init_defaults(AppConfig *config) {
     // Web server defaults
     config->webserver.port = 8080;
     config->webserver.enable_cors = true;
+
+    // Camera defaults (Q1728 maximum: 3840x2160 8MP)
+    config->camera.width = 3840;
+    config->camera.height = 2160;
+    config->camera.framerate = 10;
 }
 
 // Load configuration from JSON file
@@ -112,6 +117,21 @@ int config_load_from_file(const char *filename, AppConfig *config) {
             config->webserver.enable_cors = json_boolean_value(val);
     }
 
+    // Parse camera section
+    json_t *camera = json_object_get(root, "camera");
+    if (camera && json_is_object(camera)) {
+        json_t *val;
+
+        if ((val = json_object_get(camera, "width")) && json_is_integer(val))
+            config->camera.width = (int)json_integer_value(val);
+
+        if ((val = json_object_get(camera, "height")) && json_is_integer(val))
+            config->camera.height = (int)json_integer_value(val);
+
+        if ((val = json_object_get(camera, "framerate")) && json_is_integer(val))
+            config->camera.framerate = (int)json_integer_value(val);
+    }
+
     json_decref(root);
     return 0;
 }
@@ -172,6 +192,20 @@ int config_validate(const AppConfig *config) {
         errors++;
     }
 
+    // Validate camera
+    if (config->camera.width < 640 || config->camera.width > 4096) {
+        fprintf(stderr, "Config error: camera width must be between 640 and 4096\n");
+        errors++;
+    }
+    if (config->camera.height < 480 || config->camera.height > 2160) {
+        fprintf(stderr, "Config error: camera height must be between 480 and 2160\n");
+        errors++;
+    }
+    if (config->camera.framerate < 1 || config->camera.framerate > 30) {
+        fprintf(stderr, "Config error: framerate must be between 1 and 30\n");
+        errors++;
+    }
+
     return errors > 0 ? -1 : 0;
 }
 
@@ -201,5 +235,9 @@ void config_print(const AppConfig *config) {
     printf("Web Server:\n");
     printf("  port: %d\n", config->webserver.port);
     printf("  enable_cors: %s\n", config->webserver.enable_cors ? "true" : "false");
+
+    printf("Camera:\n");
+    printf("  resolution: %dx%d\n", config->camera.width, config->camera.height);
+    printf("  framerate: %d fps\n", config->camera.framerate);
     printf("================================\n");
 }

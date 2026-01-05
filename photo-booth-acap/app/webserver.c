@@ -1,5 +1,6 @@
 #include "webserver.h"
 #include "storage_manager.h"
+#include "image_handler.h"
 #include "qr_generator.h"
 #include <fcgi_stdio.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 static WebServerConfig g_config;
 static bool g_initialized = false;
 static bool g_running = false;
+static bool g_components_ready = false;
 
 // Parse query string to get parameter value
 static char* get_query_param(const char *query_string, const char *param_name) {
@@ -188,6 +190,63 @@ static void handle_qr(const char *filename) {
     qr_generator_free(&qr);
 }
 
+// Handle capture.cgi - capture photo from camera
+static void handle_capture(void) {
+    if (!g_components_ready) {
+        printf("Status: 503 Service Unavailable\r\n");
+        printf("Content-Type: application/json\r\n\r\n");
+        printf("{\"success\": false, \"error\": \"Components not ready\"}\n");
+        return;
+    }
+
+    // Capture image
+    size_t jpeg_size = 0;
+    void *jpeg_data = image_handler_capture_jpeg(&jpeg_size);
+
+    if (!jpeg_data || jpeg_size == 0) {
+        printf("Status: 500 Internal Server Error\r\n");
+        printf("Content-Type: application/json\r\n\r\n");
+        printf("{\"success\": false, \"error\": \"Failed to capture image\"}\n");
+        return;
+    }
+
+    // Save photo
+    char *filepath = storage_save_photo(jpeg_data, jpeg_size);
+    free(jpeg_data);
+
+    if (!filepath) {
+        printf("Status: 507 Insufficient Storage\r\n");
+        printf("Content-Type: application/json\r\n\r\n");
+        printf("{\"success\": false, \"error\": \"Failed to save photo\"}\n");
+        return;
+    }
+
+    // Extract filename from path
+    char *filename = strrchr(filepath, '/');
+    if (filename) {
+        filename++; // Skip the '/'
+    } else {
+        filename = filepath;
+    }
+
+    // Build URLs
+    char photo_url[256];
+    char qr_url[256];
+    snprintf(photo_url, sizeof(photo_url), "/local/photo_booth/photo.cgi?file=%s", filename);
+    snprintf(qr_url, sizeof(qr_url), "/local/photo_booth/qr.cgi?file=%s", filename);
+
+    // Send JSON response
+    printf("Content-Type: application/json\r\n");
+    if (g_config.enable_cors) {
+        printf("Access-Control-Allow-Origin: *\r\n");
+    }
+    printf("\r\n");
+    printf("{\"success\": true, \"filename\": \"%s\", \"photo_url\": \"%s\", \"qr_url\": \"%s\", \"size_bytes\": %zu}\n",
+           filename, photo_url, qr_url, jpeg_size);
+
+    free(filepath);
+}
+
 // Main FastCGI request loop
 static void* fastcgi_loop(void *arg) {
     (void)arg;
@@ -207,6 +266,8 @@ static void* fastcgi_loop(void *arg) {
             char *filename = get_query_param(query_string, "file");
             handle_qr(filename ? filename : "");
             free(filename);
+        } else if (script_name && strstr(script_name, "capture.cgi")) {
+            handle_capture();
         } else {
             printf("Status: 404 Not Found\r\n");
             printf("Content-Type: text/plain\r\n\r\n");
@@ -220,7 +281,7 @@ static void* fastcgi_loop(void *arg) {
 }
 
 // Initialize web server
-int webserver_init(const WebServerConfig *config) {
+int webserver_init(const WebServerConfig *config, bool components_ready) {
     if (g_initialized) {
         fprintf(stderr, "Web server already initialized\n");
         return -1;
@@ -232,6 +293,7 @@ int webserver_init(const WebServerConfig *config) {
     }
 
     g_config = *config;
+    g_components_ready = components_ready;
     g_initialized = true;
 
     printf("FastCGI web server initialized (CORS %s)\n",
@@ -261,6 +323,7 @@ int webserver_start(void) {
     printf("  /local/photo_booth/index.cgi\n");
     printf("  /local/photo_booth/photo.cgi?file=<filename>\n");
     printf("  /local/photo_booth/qr.cgi?file=<filename>\n");
+    printf("  /local/photo_booth/capture.cgi\n");
 
     // Run FastCGI loop
     fastcgi_loop(NULL);

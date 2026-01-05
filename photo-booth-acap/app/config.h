@@ -35,12 +35,20 @@ typedef struct {
     bool enable_cors;
 } WebServerConfig;
 
+// Camera configuration
+typedef struct {
+    int width;
+    int height;
+    int framerate;
+} CameraConfig;
+
 // Main application configuration
 typedef struct {
     GestureConfig gesture;
     PeopleConfig people;
     StorageConfig storage;
     WebServerConfig webserver;
+    CameraConfig camera;
 } AppConfig;
 
 // Initialize configuration with defaults
