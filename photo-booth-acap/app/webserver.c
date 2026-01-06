@@ -251,9 +251,19 @@ static void handle_capture(void) {
 static void* fastcgi_loop(void *arg) {
     (void)arg;
 
+    fprintf(stderr, "FastCGI: Entering request loop\n");
+    fflush(stderr);
+
     while (FCGI_Accept() >= 0) {
         char *script_name = getenv("SCRIPT_NAME");
         char *query_string = getenv("QUERY_STRING");
+        char *request_uri = getenv("REQUEST_URI");
+
+        // LOG REQUEST DETAILS
+        fprintf(stderr, "FastCGI: Request received - SCRIPT_NAME='%s', REQUEST_URI='%s'\n",
+                script_name ? script_name : "(null)",
+                request_uri ? request_uri : "(null)");
+        fflush(stderr);
 
         // Route based on script name
         if (script_name && strstr(script_name, "index.cgi")) {
@@ -269,6 +279,8 @@ static void* fastcgi_loop(void *arg) {
         } else if (script_name && strstr(script_name, "capture.cgi")) {
             handle_capture();
         } else {
+            fprintf(stderr, "FastCGI: WARNING - Unknown endpoint, returning 404\n");
+            fflush(stderr);
             printf("Status: 404 Not Found\r\n");
             printf("Content-Type: text/plain\r\n\r\n");
             printf("Unknown endpoint\n");
@@ -277,6 +289,8 @@ static void* fastcgi_loop(void *arg) {
         FCGI_Finish();
     }
 
+    fprintf(stderr, "FastCGI: Loop exited - FCGI_Accept() returned -1\n");
+    fflush(stderr);
     return NULL;
 }
 
@@ -324,6 +338,7 @@ int webserver_start(void) {
     printf("  /local/photo_booth/photo.cgi?file=<filename>\n");
     printf("  /local/photo_booth/qr.cgi?file=<filename>\n");
     printf("  /local/photo_booth/capture.cgi\n");
+    fflush(stdout);  // Force output before blocking call
 
     // Run FastCGI loop
     fastcgi_loop(NULL);
