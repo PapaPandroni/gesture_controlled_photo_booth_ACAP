@@ -6,10 +6,10 @@
 
 static bool g_initialized = false;
 
-// QR Code Version 2 (25x25) with Error Correction Level L (Low - 7%)
-#define QR_VERSION 2
-#define QR_SIZE 25
-#define QR_MAX_DATA_BYTES 32
+// QR Code Version 5 (37x37) with Error Correction Level L (Low - 7%)
+#define QR_VERSION 5
+#define QR_SIZE 37
+#define QR_MAX_DATA_BYTES 108
 
 // Galois Field operations for Reed-Solomon
 #define GF_SIZE 256
@@ -40,10 +40,11 @@ static uint8_t gf_mul(uint8_t a, uint8_t b) {
 }
 
 // Reed-Solomon error correction code generation
-// For Version 2, Level L: 7 error correction codewords
-#define ECC_CODEWORDS 7
+// For Version 5, Level L: 18 error correction codewords
+#define ECC_CODEWORDS 18
 static const uint8_t generator_poly[ECC_CODEWORDS + 1] = {
-    1, 127, 122, 154, 164, 11, 68, 117
+    1, 216, 194, 159, 111, 199, 94, 95, 113, 157, 193,
+    177, 3, 91, 191, 95, 11, 0, 121
 };
 
 static void generate_ecc(const uint8_t *data, int data_len, uint8_t *ecc) {
@@ -175,7 +176,8 @@ QRCode qr_generator_create(const char *url, int scale) {
 
     int url_len = strlen(url);
     if (url_len > QR_MAX_DATA_BYTES - 3) {
-        fprintf(stderr, "URL too long (max %d chars)\n", QR_MAX_DATA_BYTES - 3);
+        fprintf(stderr, "URL too long (max %d chars, got %d)\n",
+                QR_MAX_DATA_BYTES - 3, url_len);
         return result;
     }
 
@@ -234,7 +236,7 @@ QRCode qr_generator_create(const char *url, int scale) {
     draw_finder_pattern(&qr, 3, 3);                     // Top-left
     draw_finder_pattern(&qr, QR_SIZE - 4, 3);           // Top-right
     draw_finder_pattern(&qr, 3, QR_SIZE - 4);           // Bottom-left
-    draw_alignment_pattern(&qr, 18, 18);                 // Center (Version 2)
+    draw_alignment_pattern(&qr, 30, 30);                 // Center (Version 5)
     draw_timing_patterns(&qr);
 
     // Dark module (always present)
@@ -262,7 +264,7 @@ QRCode qr_generator_create(const char *url, int scale) {
     int svg_size = img_size + 8 * scale; // Add quiet zone (4 modules on each side)
 
     // Allocate SVG string
-    size_t svg_capacity = 2048 + (QR_SIZE * QR_SIZE * 40);
+    size_t svg_capacity = 2048 + (QR_SIZE * QR_SIZE * 50);
     char *svg = malloc(svg_capacity);
     if (!svg) {
         fprintf(stderr, "Failed to allocate SVG buffer\n");

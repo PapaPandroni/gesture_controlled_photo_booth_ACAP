@@ -10,6 +10,7 @@
       "version": "1.0.0"
     },
     "configuration": {
+      "settingPage": "index.cgi",
       "httpConfig": [
         {
           "name": "index.cgi",

@@ -8,10 +8,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <errno.h>
+#include <pthread.h>
 
 // Global configuration
 static StorageConfig g_config;
 static bool g_initialized = false;
+
+// Cleanup thread state
+static pthread_t g_cleanup_thread;
+static bool g_cleanup_running = false;
+static pthread_mutex_t g_cleanup_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 // Initialize storage system
 int storage_init(const StorageConfig *config) {
@@ -234,6 +240,73 @@ int storage_cleanup(const StorageConfig *config) {
     }
 
     return deleted_count;
+}
+
+// Cleanup thread function
+static void* cleanup_thread_func(void *arg) {
+    const StorageConfig *config = (const StorageConfig *)arg;
+
+    printf("Cleanup thread started (interval: %d seconds)\n",
+           config->cleanup_interval_seconds);
+
+    while (g_cleanup_running) {
+        // Sleep in small increments for responsive shutdown
+        for (int i = 0; i < config->cleanup_interval_seconds && g_cleanup_running; i++) {
+            sleep(1);
+        }
+
+        if (!g_cleanup_running) break;
+
+        // Run cleanup with mutex protection
+        pthread_mutex_lock(&g_cleanup_mutex);
+        int deleted = storage_cleanup(config);
+        pthread_mutex_unlock(&g_cleanup_mutex);
+
+        if (deleted > 0) {
+            printf("Automatic cleanup: %d files deleted\n", deleted);
+        }
+    }
+
+    printf("Cleanup thread stopped\n");
+    return NULL;
+}
+
+// Start automatic cleanup thread
+int storage_start_cleanup_thread(const StorageConfig *config) {
+    if (!g_initialized) {
+        fprintf(stderr, "Storage not initialized\n");
+        return -1;
+    }
+
+    if (g_cleanup_running) {
+        fprintf(stderr, "Cleanup thread already running\n");
+        return -1;
+    }
+
+    if (config == NULL) {
+        config = &g_config;
+    }
+
+    g_cleanup_running = true;
+
+    if (pthread_create(&g_cleanup_thread, NULL, cleanup_thread_func,
+                       (void*)config) != 0) {
+        fprintf(stderr, "Failed to create cleanup thread\n");
+        g_cleanup_running = false;
+        return -1;
+    }
+
+    return 0;
+}
+
+// Stop automatic cleanup thread
+void storage_stop_cleanup_thread(void) {
+    if (!g_cleanup_running) {
+        return;
+    }
+
+    g_cleanup_running = false;
+    pthread_join(g_cleanup_thread, NULL);
 }
 
 // Get current storage usage in bytes

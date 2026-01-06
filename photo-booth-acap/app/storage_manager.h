@@ -44,6 +44,10 @@ int storage_cleanup(const StorageConfig *config);
 // Get current storage usage in bytes
 long storage_get_usage(void);
 
+// Thread control for automatic cleanup
+int storage_start_cleanup_thread(const StorageConfig *config);
+void storage_stop_cleanup_thread(void);
+
 // Shutdown storage system
 void storage_shutdown(void);
 

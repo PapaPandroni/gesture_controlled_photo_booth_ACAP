@@ -54,6 +54,15 @@ int main(int argc, char* argv[]) {
     }
     printf("Storage initialized at /tmp/photo_booth\n");
 
+    // Start automatic cleanup thread
+    if (storage_start_cleanup_thread(&g_config.storage) != 0) {
+        fprintf(stderr, "Warning: Failed to start cleanup thread\n");
+        // Continue anyway - cleanup can still be triggered manually
+    } else {
+        printf("Cleanup thread started (interval: %d seconds)\n",
+               g_config.storage.cleanup_interval_seconds);
+    }
+
     // Initialize image handler with camera config
     ImageConfig img_config = {
         .width = g_config.camera.width,
@@ -100,6 +109,7 @@ cleanup:
     webserver_shutdown();
     qr_generator_shutdown();
     image_handler_shutdown();
+    storage_stop_cleanup_thread();
     storage_shutdown();
     printf("Shutdown complete\n");
 

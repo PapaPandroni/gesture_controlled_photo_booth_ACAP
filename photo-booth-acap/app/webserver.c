@@ -2,17 +2,20 @@
 #include "storage_manager.h"
 #include "image_handler.h"
 #include "qr_generator.h"
-#include <fcgi_stdio.h>
+#include "fcgiapp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static WebServerConfig g_config;
 static bool g_initialized = false;
 static bool g_running = false;
 static bool g_components_ready = false;
+static FCGX_Request g_fcgi_request;
+static int g_fcgi_socket = -1;
 
 // Parse query string to get parameter value
 static char* get_query_param(const char *query_string, const char *param_name) {
@@ -64,58 +67,98 @@ static void url_decode(char *dst, const char *src) {
 }
 
 // Handle index.cgi - list all photos
-static void handle_index(void) {
+static void handle_index_fcgx(FCGX_Request *request) {
     int count;
     FileInfo *files = storage_list_photos(&count);
 
-    printf("Content-Type: text/html\r\n");
+    FCGX_FPrintF(request->out, "Content-Type: text/html\r\n");
     if (g_config.enable_cors) {
-        printf("Access-Control-Allow-Origin: *\r\n");
+        FCGX_FPrintF(request->out, "Access-Control-Allow-Origin: *\r\n");
     }
-    printf("\r\n");
+    FCGX_FPrintF(request->out, "\r\n");
 
-    printf("<!DOCTYPE html>\n");
-    printf("<html>\n");
-    printf("<head>\n");
-    printf("<title>Photo Booth</title>\n");
-    printf("<style>\n");
-    printf("body { font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }\n");
-    printf("h1 { color: #333; }\n");
-    printf(".photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }\n");
-    printf(".photo-card { border: 1px solid #ddd; border-radius: 8px; padding: 15px; }\n");
-    printf(".photo-card img { max-width: 100%%; height: auto; border-radius: 4px; }\n");
-    printf(".photo-card a { color: #0066cc; text-decoration: none; }\n");
-    printf(".photo-card a:hover { text-decoration: underline; }\n");
-    printf("</style>\n");
-    printf("</head>\n");
-    printf("<body>\n");
-    printf("<h1>Photo Booth</h1>\n");
-    printf("<p>Total photos: %d</p>\n", count);
-    printf("<div class=\"photo-grid\">\n");
+    FCGX_FPrintF(request->out, "<!DOCTYPE html>\n");
+    FCGX_FPrintF(request->out, "<html>\n");
+    FCGX_FPrintF(request->out, "<head>\n");
+    FCGX_FPrintF(request->out, "<title>Photo Booth</title>\n");
+    FCGX_FPrintF(request->out, "<style>\n");
+    FCGX_FPrintF(request->out, "body { font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; }\n");
+    FCGX_FPrintF(request->out, "h1 { color: #333; }\n");
+    FCGX_FPrintF(request->out, ".photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }\n");
+    FCGX_FPrintF(request->out, ".photo-card { border: 1px solid #ddd; border-radius: 8px; padding: 15px; }\n");
+    FCGX_FPrintF(request->out, ".photo-card img { max-width: 100%%; height: auto; border-radius: 4px; }\n");
+    FCGX_FPrintF(request->out, ".photo-card a { color: #0066cc; text-decoration: none; }\n");
+    FCGX_FPrintF(request->out, ".photo-card a:hover { text-decoration: underline; }\n");
+    FCGX_FPrintF(request->out, ".capture-section { margin: 20px 0; text-align: center; }\n");
+    FCGX_FPrintF(request->out, ".capture-btn { background: #0066cc; color: white; border: none; padding: 15px 30px; font-size: 18px; border-radius: 8px; cursor: pointer; }\n");
+    FCGX_FPrintF(request->out, ".capture-btn:hover { background: #0052a3; }\n");
+    FCGX_FPrintF(request->out, ".capture-btn:disabled { background: #ccc; cursor: not-allowed; }\n");
+    FCGX_FPrintF(request->out, ".status-message { margin: 10px 0; padding: 10px; border-radius: 4px; }\n");
+    FCGX_FPrintF(request->out, ".status-success { background: #d4edda; color: #155724; }\n");
+    FCGX_FPrintF(request->out, ".status-error { background: #f8d7da; color: #721c24; }\n");
+    FCGX_FPrintF(request->out, ".status-loading { background: #cce5ff; color: #004085; }\n");
+    FCGX_FPrintF(request->out, "</style>\n");
+    FCGX_FPrintF(request->out, "</head>\n");
+    FCGX_FPrintF(request->out, "<body>\n");
+    FCGX_FPrintF(request->out, "<script>\n");
+    FCGX_FPrintF(request->out, "function capturePhoto() {\n");
+    FCGX_FPrintF(request->out, "  const btn = document.getElementById('captureBtn');\n");
+    FCGX_FPrintF(request->out, "  const status = document.getElementById('captureStatus');\n");
+    FCGX_FPrintF(request->out, "  btn.disabled = true; btn.textContent = 'Capturing...';\n");
+    FCGX_FPrintF(request->out, "  status.className = 'status-message status-loading';\n");
+    FCGX_FPrintF(request->out, "  status.textContent = 'Taking photo, please wait...';\n");
+    FCGX_FPrintF(request->out, "  status.style.display = 'block';\n");
+    FCGX_FPrintF(request->out, "  fetch('/local/photo_booth/capture.cgi', { method: 'POST' })\n");
+    FCGX_FPrintF(request->out, "    .then(r => r.json())\n");
+    FCGX_FPrintF(request->out, "    .then(d => {\n");
+    FCGX_FPrintF(request->out, "      if (d.success) {\n");
+    FCGX_FPrintF(request->out, "        status.className = 'status-message status-success';\n");
+    FCGX_FPrintF(request->out, "        status.textContent = 'Photo captured! Reloading...';\n");
+    FCGX_FPrintF(request->out, "        setTimeout(() => window.location.reload(), 1000);\n");
+    FCGX_FPrintF(request->out, "      } else {\n");
+    FCGX_FPrintF(request->out, "        status.className = 'status-message status-error';\n");
+    FCGX_FPrintF(request->out, "        status.textContent = 'Error: ' + (d.error || 'Unknown');\n");
+    FCGX_FPrintF(request->out, "        btn.disabled = false; btn.textContent = 'Capture Photo';\n");
+    FCGX_FPrintF(request->out, "      }\n");
+    FCGX_FPrintF(request->out, "    })\n");
+    FCGX_FPrintF(request->out, "    .catch(e => {\n");
+    FCGX_FPrintF(request->out, "      status.className = 'status-message status-error';\n");
+    FCGX_FPrintF(request->out, "      status.textContent = 'Network error: ' + e.message;\n");
+    FCGX_FPrintF(request->out, "      btn.disabled = false; btn.textContent = 'Capture Photo';\n");
+    FCGX_FPrintF(request->out, "    });\n");
+    FCGX_FPrintF(request->out, "}\n");
+    FCGX_FPrintF(request->out, "</script>\n");
+    FCGX_FPrintF(request->out, "<h1>Photo Booth</h1>\n");
+    FCGX_FPrintF(request->out, "<div class=\"capture-section\">\n");
+    FCGX_FPrintF(request->out, "  <button id=\"captureBtn\" class=\"capture-btn\" onclick=\"capturePhoto()\">📸 Capture Photo</button>\n");
+    FCGX_FPrintF(request->out, "  <div id=\"captureStatus\" class=\"status-message\" style=\"display:none;\"></div>\n");
+    FCGX_FPrintF(request->out, "</div>\n");
+    FCGX_FPrintF(request->out, "<p>Total photos: %d</p>\n", count);
+    FCGX_FPrintF(request->out, "<div class=\"photo-grid\">\n");
 
     for (int i = 0; i < count; i++) {
-        printf("<div class=\"photo-card\">\n");
-        printf("  <h3>%s</h3>\n", files[i].filename);
-        printf("  <a href=\"/local/photo_booth/photo.cgi?file=%s\" target=\"_blank\">\n", files[i].filename);
-        printf("    <img src=\"/local/photo_booth/photo.cgi?file=%s\" alt=\"Photo\" />\n", files[i].filename);
-        printf("  </a>\n");
-        printf("  <p><a href=\"/local/photo_booth/qr.cgi?file=%s\" target=\"_blank\">View QR Code</a></p>\n", files[i].filename);
-        printf("</div>\n");
+        FCGX_FPrintF(request->out, "<div class=\"photo-card\">\n");
+        FCGX_FPrintF(request->out, "  <h3>%s</h3>\n", files[i].filename);
+        FCGX_FPrintF(request->out, "  <a href=\"/local/photo_booth/photo.cgi?file=%s\" target=\"_blank\">\n", files[i].filename);
+        FCGX_FPrintF(request->out, "    <img src=\"/local/photo_booth/photo.cgi?file=%s\" alt=\"Photo\" />\n", files[i].filename);
+        FCGX_FPrintF(request->out, "  </a>\n");
+        FCGX_FPrintF(request->out, "  <p><a href=\"/local/photo_booth/qr.cgi?file=%s\" target=\"_blank\">View QR Code</a></p>\n", files[i].filename);
+        FCGX_FPrintF(request->out, "</div>\n");
     }
 
-    printf("</div>\n");
-    printf("</body>\n");
-    printf("</html>\n");
+    FCGX_FPrintF(request->out, "</div>\n");
+    FCGX_FPrintF(request->out, "</body>\n");
+    FCGX_FPrintF(request->out, "</html>\n");
 
     free(files);
 }
 
 // Handle photo.cgi - serve JPEG image
-static void handle_photo(const char *filename) {
+static void handle_photo_fcgx(FCGX_Request *request, const char *filename) {
     if (!filename || strlen(filename) == 0) {
-        printf("Status: 400 Bad Request\r\n");
-        printf("Content-Type: text/plain\r\n\r\n");
-        printf("Missing file parameter\n");
+        FCGX_FPrintF(request->out, "Status: 400 Bad Request\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: text/plain\r\n\r\n");
+        FCGX_FPrintF(request->out, "Missing file parameter\n");
         return;
     }
 
@@ -127,9 +170,9 @@ static void handle_photo(const char *filename) {
 
     FILE *file = fopen(filepath, "rb");
     if (!file) {
-        printf("Status: 404 Not Found\r\n");
-        printf("Content-Type: text/plain\r\n\r\n");
-        printf("Photo not found\n");
+        FCGX_FPrintF(request->out, "Status: 404 Not Found\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: text/plain\r\n\r\n");
+        FCGX_FPrintF(request->out, "Photo not found\n");
         return;
     }
 
@@ -137,65 +180,72 @@ static void handle_photo(const char *filename) {
     long file_size = ftell(file);
     fseek(file, 0, SEEK_SET);
 
-    printf("Content-Type: image/jpeg\r\n");
-    printf("Content-Length: %ld\r\n", file_size);
+    FCGX_FPrintF(request->out, "Content-Type: image/jpeg\r\n");
+    FCGX_FPrintF(request->out, "Content-Length: %ld\r\n", file_size);
     if (g_config.enable_cors) {
-        printf("Access-Control-Allow-Origin: *\r\n");
+        FCGX_FPrintF(request->out, "Access-Control-Allow-Origin: *\r\n");
     }
-    printf("\r\n");
+    FCGX_FPrintF(request->out, "\r\n");
 
     char buffer[4096];
     size_t bytes_read;
     while ((bytes_read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
-        fwrite(buffer, 1, bytes_read, stdout);
+        FCGX_PutStr(buffer, bytes_read, request->out);
     }
 
     fclose(file);
 }
 
 // Handle qr.cgi - generate and serve QR code SVG
-static void handle_qr(const char *filename) {
+static void handle_qr_fcgx(FCGX_Request *request, const char *filename) {
     if (!filename || strlen(filename) == 0) {
-        printf("Status: 400 Bad Request\r\n");
-        printf("Content-Type: text/plain\r\n\r\n");
-        printf("Missing file parameter\n");
+        FCGX_FPrintF(request->out, "Status: 400 Bad Request\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: text/plain\r\n\r\n");
+        FCGX_FPrintF(request->out, "Missing file parameter\n");
         return;
     }
 
     char decoded_filename[512];
     url_decode(decoded_filename, filename);
 
-    // Build photo URL
-    char photo_url[256];
-    snprintf(photo_url, sizeof(photo_url), "/local/photo_booth/photo.cgi?file=%s", decoded_filename);
+    // Get HTTP host from request
+    char *http_host = FCGX_GetParam("HTTP_HOST", request->envp);
+    if (!http_host) {
+        http_host = "camera";  // Fallback
+    }
+
+    // Build absolute photo URL (required for iPhone QR scanning)
+    char photo_url[512];
+    snprintf(photo_url, sizeof(photo_url), "http://%s/local/photo_booth/photo.cgi?file=%s",
+             http_host, decoded_filename);
 
     // Generate QR code
     QRCode qr = qr_generator_create(photo_url, 4);
     if (!qr.data) {
-        printf("Status: 500 Internal Server Error\r\n");
-        printf("Content-Type: text/plain\r\n\r\n");
-        printf("Failed to generate QR code\n");
+        FCGX_FPrintF(request->out, "Status: 500 Internal Server Error\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: text/plain\r\n\r\n");
+        FCGX_FPrintF(request->out, "Failed to generate QR code\n");
         return;
     }
 
-    printf("Content-Type: image/svg+xml\r\n");
-    printf("Content-Length: %zu\r\n", qr.size);
+    FCGX_FPrintF(request->out, "Content-Type: image/svg+xml\r\n");
+    FCGX_FPrintF(request->out, "Content-Length: %zu\r\n", qr.size);
     if (g_config.enable_cors) {
-        printf("Access-Control-Allow-Origin: *\r\n");
+        FCGX_FPrintF(request->out, "Access-Control-Allow-Origin: *\r\n");
     }
-    printf("\r\n");
+    FCGX_FPrintF(request->out, "\r\n");
 
-    fwrite(qr.data, 1, qr.size, stdout);
+    FCGX_PutStr(qr.data, qr.size, request->out);
 
     qr_generator_free(&qr);
 }
 
 // Handle capture.cgi - capture photo from camera
-static void handle_capture(void) {
+static void handle_capture_fcgx(FCGX_Request *request) {
     if (!g_components_ready) {
-        printf("Status: 503 Service Unavailable\r\n");
-        printf("Content-Type: application/json\r\n\r\n");
-        printf("{\"success\": false, \"error\": \"Components not ready\"}\n");
+        FCGX_FPrintF(request->out, "Status: 503 Service Unavailable\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: application/json\r\n\r\n");
+        FCGX_FPrintF(request->out, "{\"success\": false, \"error\": \"Components not ready\"}\n");
         return;
     }
 
@@ -204,9 +254,9 @@ static void handle_capture(void) {
     void *jpeg_data = image_handler_capture_jpeg(&jpeg_size);
 
     if (!jpeg_data || jpeg_size == 0) {
-        printf("Status: 500 Internal Server Error\r\n");
-        printf("Content-Type: application/json\r\n\r\n");
-        printf("{\"success\": false, \"error\": \"Failed to capture image\"}\n");
+        FCGX_FPrintF(request->out, "Status: 500 Internal Server Error\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: application/json\r\n\r\n");
+        FCGX_FPrintF(request->out, "{\"success\": false, \"error\": \"Failed to capture image\"}\n");
         return;
     }
 
@@ -215,9 +265,9 @@ static void handle_capture(void) {
     free(jpeg_data);
 
     if (!filepath) {
-        printf("Status: 507 Insufficient Storage\r\n");
-        printf("Content-Type: application/json\r\n\r\n");
-        printf("{\"success\": false, \"error\": \"Failed to save photo\"}\n");
+        FCGX_FPrintF(request->out, "Status: 507 Insufficient Storage\r\n");
+        FCGX_FPrintF(request->out, "Content-Type: application/json\r\n\r\n");
+        FCGX_FPrintF(request->out, "{\"success\": false, \"error\": \"Failed to save photo\"}\n");
         return;
     }
 
@@ -235,14 +285,20 @@ static void handle_capture(void) {
     snprintf(photo_url, sizeof(photo_url), "/local/photo_booth/photo.cgi?file=%s", filename);
     snprintf(qr_url, sizeof(qr_url), "/local/photo_booth/qr.cgi?file=%s", filename);
 
-    // Send JSON response
-    printf("Content-Type: application/json\r\n");
+    // Build JSON response
+    char json_response[512];
+    int json_len = snprintf(json_response, sizeof(json_response),
+        "{\"success\": true, \"filename\": \"%s\", \"photo_url\": \"%s\", \"qr_url\": \"%s\", \"size_bytes\": %zu}",
+        filename, photo_url, qr_url, jpeg_size);
+
+    // Send JSON response with Content-Length
+    FCGX_FPrintF(request->out, "Content-Type: application/json\r\n");
+    FCGX_FPrintF(request->out, "Content-Length: %d\r\n", json_len);
     if (g_config.enable_cors) {
-        printf("Access-Control-Allow-Origin: *\r\n");
+        FCGX_FPrintF(request->out, "Access-Control-Allow-Origin: *\r\n");
     }
-    printf("\r\n");
-    printf("{\"success\": true, \"filename\": \"%s\", \"photo_url\": \"%s\", \"qr_url\": \"%s\", \"size_bytes\": %zu}\n",
-           filename, photo_url, qr_url, jpeg_size);
+    FCGX_FPrintF(request->out, "\r\n");
+    FCGX_FPrintF(request->out, "%s", json_response);
 
     free(filepath);
 }
@@ -251,45 +307,104 @@ static void handle_capture(void) {
 static void* fastcgi_loop(void *arg) {
     (void)arg;
 
+    // Get socket path from ACAP environment
+    const char *socket_path = getenv("FCGI_SOCKET_NAME");
+    if (!socket_path) {
+        fprintf(stderr, "FastCGI: ERROR - FCGI_SOCKET_NAME environment variable not set\n");
+        fflush(stderr);
+        return NULL;
+    }
+
+    fprintf(stderr, "FastCGI: Using socket: %s\n", socket_path);
+    fflush(stderr);
+
+    // Initialize FastCGI library
+    int init_result = FCGX_Init();
+    if (init_result != 0) {
+        fprintf(stderr, "FastCGI: ERROR - FCGX_Init() failed with code %d\n", init_result);
+        fflush(stderr);
+        return NULL;
+    }
+
+    fprintf(stderr, "FastCGI: Library initialized\n");
+    fflush(stderr);
+
+    // Open socket
+    g_fcgi_socket = FCGX_OpenSocket(socket_path, 5);
+    if (g_fcgi_socket < 0) {
+        fprintf(stderr, "FastCGI: ERROR - Failed to open socket: %s\n", socket_path);
+        fflush(stderr);
+        return NULL;
+    }
+
+    fprintf(stderr, "FastCGI: Socket opened (fd: %d)\n", g_fcgi_socket);
+    fflush(stderr);
+
+    // Set socket permissions so web server can connect
+    if (chmod(socket_path, S_IRWXU | S_IRWXG | S_IRWXO) != 0) {
+        fprintf(stderr, "FastCGI: WARNING - Failed to set socket permissions: %s\n", socket_path);
+        fflush(stderr);
+    } else {
+        fprintf(stderr, "FastCGI: Socket permissions set\n");
+        fflush(stderr);
+    }
+
+    // Initialize request structure
+    int req_init = FCGX_InitRequest(&g_fcgi_request, g_fcgi_socket, 0);
+    if (req_init != 0) {
+        fprintf(stderr, "FastCGI: ERROR - FCGX_InitRequest() failed with code %d\n", req_init);
+        fflush(stderr);
+        return NULL;
+    }
+
+    fprintf(stderr, "FastCGI: Request structure initialized\n");
     fprintf(stderr, "FastCGI: Entering request loop\n");
     fflush(stderr);
 
-    while (FCGI_Accept() >= 0) {
-        char *script_name = getenv("SCRIPT_NAME");
-        char *query_string = getenv("QUERY_STRING");
-        char *request_uri = getenv("REQUEST_URI");
+    // Accept requests
+    while (FCGX_Accept_r(&g_fcgi_request) == 0) {
+        char *script_name = FCGX_GetParam("SCRIPT_NAME", g_fcgi_request.envp);
+        char *query_string = FCGX_GetParam("QUERY_STRING", g_fcgi_request.envp);
+        char *request_uri = FCGX_GetParam("REQUEST_URI", g_fcgi_request.envp);
 
         // LOG REQUEST DETAILS
-        fprintf(stderr, "FastCGI: Request received - SCRIPT_NAME='%s', REQUEST_URI='%s'\n",
+        fprintf(stderr, "FastCGI: Request - SCRIPT_NAME='%s', REQUEST_URI='%s'\n",
                 script_name ? script_name : "(null)",
                 request_uri ? request_uri : "(null)");
         fflush(stderr);
 
         // Route based on script name
-        if (script_name && strstr(script_name, "index.cgi")) {
-            handle_index();
-        } else if (script_name && strstr(script_name, "photo.cgi")) {
-            char *filename = get_query_param(query_string, "file");
-            handle_photo(filename ? filename : "");
-            free(filename);
-        } else if (script_name && strstr(script_name, "qr.cgi")) {
-            char *filename = get_query_param(query_string, "file");
-            handle_qr(filename ? filename : "");
-            free(filename);
-        } else if (script_name && strstr(script_name, "capture.cgi")) {
-            handle_capture();
-        } else {
-            fprintf(stderr, "FastCGI: WARNING - Unknown endpoint, returning 404\n");
+        if (script_name == NULL || strlen(script_name) == 0) {
+            // Health check or initialization request
+            fprintf(stderr, "FastCGI: Health check request (null SCRIPT_NAME)\n");
             fflush(stderr);
-            printf("Status: 404 Not Found\r\n");
-            printf("Content-Type: text/plain\r\n\r\n");
-            printf("Unknown endpoint\n");
+            FCGX_FPrintF(g_fcgi_request.out, "Status: 200 OK\r\n");
+            FCGX_FPrintF(g_fcgi_request.out, "Content-Type: text/plain\r\n\r\n");
+            FCGX_FPrintF(g_fcgi_request.out, "Photo Booth ACAP - Running\n");
+        } else if (strstr(script_name, "index.cgi")) {
+            handle_index_fcgx(&g_fcgi_request);
+        } else if (strstr(script_name, "photo.cgi")) {
+            char *filename = get_query_param(query_string, "file");
+            handle_photo_fcgx(&g_fcgi_request, filename ? filename : "");
+            free(filename);
+        } else if (strstr(script_name, "qr.cgi")) {
+            char *filename = get_query_param(query_string, "file");
+            handle_qr_fcgx(&g_fcgi_request, filename ? filename : "");
+            free(filename);
+        } else if (strstr(script_name, "capture.cgi")) {
+            handle_capture_fcgx(&g_fcgi_request);
+        } else {
+            fprintf(stderr, "FastCGI: WARNING - Unknown endpoint '%s'\n", script_name);
+            fflush(stderr);
+            FCGX_FPrintF(g_fcgi_request.out, "Status: 404 Not Found\r\n");
+            FCGX_FPrintF(g_fcgi_request.out, "Content-Type: text/plain\r\n\r\n");
+            FCGX_FPrintF(g_fcgi_request.out, "Unknown endpoint\n");
         }
 
-        FCGI_Finish();
+        FCGX_Finish_r(&g_fcgi_request);
     }
 
-    fprintf(stderr, "FastCGI: Loop exited - FCGI_Accept() returned -1\n");
+    fprintf(stderr, "FastCGI: Loop exited\n");
     fflush(stderr);
     return NULL;
 }
@@ -359,6 +474,12 @@ void webserver_stop(void) {
 // Shutdown web server
 void webserver_shutdown(void) {
     webserver_stop();
+
+    // Clean up FastCGI resources
+    if (g_fcgi_socket >= 0) {
+        close(g_fcgi_socket);
+        g_fcgi_socket = -1;
+    }
 
     if (g_initialized) {
         printf("FastCGI web server shutdown\n");
