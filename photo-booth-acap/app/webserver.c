@@ -130,7 +130,7 @@ static void handle_index_fcgx(FCGX_Request *request) {
     FCGX_FPrintF(request->out, "</script>\n");
     FCGX_FPrintF(request->out, "<h1>Photo Booth</h1>\n");
     FCGX_FPrintF(request->out, "<div class=\"capture-section\">\n");
-    FCGX_FPrintF(request->out, "  <button id=\"captureBtn\" class=\"capture-btn\" onclick=\"capturePhoto()\">📸 Capture Photo</button>\n");
+    FCGX_FPrintF(request->out, "  <button id=\"captureBtn\" class=\"capture-btn\" onclick=\"capturePhoto()\">Capture Photo</button>\n");
     FCGX_FPrintF(request->out, "  <div id=\"captureStatus\" class=\"status-message\" style=\"display:none;\"></div>\n");
     FCGX_FPrintF(request->out, "</div>\n");
     FCGX_FPrintF(request->out, "<p>Total photos: %d</p>\n", count);
@@ -142,7 +142,7 @@ static void handle_index_fcgx(FCGX_Request *request) {
         FCGX_FPrintF(request->out, "  <a href=\"/local/photo_booth/photo.cgi?file=%s\" target=\"_blank\">\n", files[i].filename);
         FCGX_FPrintF(request->out, "    <img src=\"/local/photo_booth/photo.cgi?file=%s\" alt=\"Photo\" />\n", files[i].filename);
         FCGX_FPrintF(request->out, "  </a>\n");
-        FCGX_FPrintF(request->out, "  <p><a href=\"/local/photo_booth/qr.cgi?file=%s\" target=\"_blank\">View QR Code</a></p>\n", files[i].filename);
+        FCGX_FPrintF(request->out, "  <p><a href=\"/local/photo_booth/photo.cgi?file=%s\" download=\"%s\" style=\"color: #0066cc; text-decoration: none; font-weight: bold;\">Download</a></p>\n", files[i].filename, files[i].filename);
         FCGX_FPrintF(request->out, "</div>\n");
     }
 
@@ -215,8 +215,9 @@ static void handle_qr_fcgx(FCGX_Request *request, const char *filename) {
     }
 
     // Build absolute photo URL (required for iPhone QR scanning)
+    // Use short parameter name to fit Version 4 QR limit (77 chars)
     char photo_url[512];
-    snprintf(photo_url, sizeof(photo_url), "http://%s/local/photo_booth/photo.cgi?file=%s",
+    snprintf(photo_url, sizeof(photo_url), "http://%s/local/photo_booth/photo.cgi?f=%s",
              http_host, decoded_filename);
 
     // Generate QR code
@@ -384,11 +385,19 @@ static void* fastcgi_loop(void *arg) {
         } else if (strstr(script_name, "index.cgi")) {
             handle_index_fcgx(&g_fcgi_request);
         } else if (strstr(script_name, "photo.cgi")) {
-            char *filename = get_query_param(query_string, "file");
+            // Try short param first (QR codes), then long param (gallery links)
+            char *filename = get_query_param(query_string, "f");
+            if (!filename) {
+                filename = get_query_param(query_string, "file");
+            }
             handle_photo_fcgx(&g_fcgi_request, filename ? filename : "");
             free(filename);
         } else if (strstr(script_name, "qr.cgi")) {
-            char *filename = get_query_param(query_string, "file");
+            // Try short param first, then long param
+            char *filename = get_query_param(query_string, "f");
+            if (!filename) {
+                filename = get_query_param(query_string, "file");
+            }
             handle_qr_fcgx(&g_fcgi_request, filename ? filename : "");
             free(filename);
         } else if (strstr(script_name, "capture.cgi")) {

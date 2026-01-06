@@ -17,7 +17,7 @@ int qr_generator_init(void);
 // Generate QR code as SVG from URL string
 // Returns QRCode struct with allocated SVG data
 // Caller must free result.data when done
-// Maximum URL length: 105 characters (Version 5)
+// Maximum URL length: 77 characters (Version 4)
 QRCode qr_generator_create(const char *url, int scale);
 
 // Free QR code data

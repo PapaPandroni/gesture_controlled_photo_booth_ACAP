@@ -6,10 +6,10 @@
 
 static bool g_initialized = false;
 
-// QR Code Version 5 (37x37) with Error Correction Level L (Low - 7%)
-#define QR_VERSION 5
-#define QR_SIZE 37
-#define QR_MAX_DATA_BYTES 108
+// QR Code Version 4 (33x33) with Error Correction Level L (Low - 7%)
+#define QR_VERSION 4
+#define QR_SIZE 33
+#define QR_MAX_DATA_BYTES 80
 
 // Galois Field operations for Reed-Solomon
 #define GF_SIZE 256
@@ -40,11 +40,11 @@ static uint8_t gf_mul(uint8_t a, uint8_t b) {
 }
 
 // Reed-Solomon error correction code generation
-// For Version 5, Level L: 18 error correction codewords
-#define ECC_CODEWORDS 18
+// For Version 4, Level L: 14 error correction codewords
+#define ECC_CODEWORDS 14
 static const uint8_t generator_poly[ECC_CODEWORDS + 1] = {
-    1, 216, 194, 159, 111, 199, 94, 95, 113, 157, 193,
-    177, 3, 91, 191, 95, 11, 0, 121
+    1, 251, 67, 46, 61, 118, 70, 64, 94, 32, 45,
+    184, 112, 41, 99
 };
 
 static void generate_ecc(const uint8_t *data, int data_len, uint8_t *ecc) {
@@ -236,7 +236,7 @@ QRCode qr_generator_create(const char *url, int scale) {
     draw_finder_pattern(&qr, 3, 3);                     // Top-left
     draw_finder_pattern(&qr, QR_SIZE - 4, 3);           // Top-right
     draw_finder_pattern(&qr, 3, QR_SIZE - 4);           // Bottom-left
-    draw_alignment_pattern(&qr, 30, 30);                 // Center (Version 5)
+    draw_alignment_pattern(&qr, 26, 26);                 // Center (Version 4)
     draw_timing_patterns(&qr);
 
     // Dark module (always present)
