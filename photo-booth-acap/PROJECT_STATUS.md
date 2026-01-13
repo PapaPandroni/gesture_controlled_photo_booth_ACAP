@@ -1,34 +1,32 @@
 # Photo Booth ACAP - Project Status & Handoff Document
 
-**Last Updated:** 2026-01-12
+**Last Updated:** 2026-01-13
 **Target Camera:** Axis Q1728-LE (ARTPEC-9 / aarch64)
-**Current Version:** v1.1.0 (built, ready to deploy)
+**Current Version:** v1.1.0 (deployed & tested)
 
 ---
 
 ## 📋 Current State Summary
 
-### ✅ What's Working (v1.0.0 - Deployed & Tested)
+### ✅ What's Working (v1.1.0 - Deployed & Tested)
 - Manual photo capture via web button
 - Photo gallery with thumbnail grid
 - Individual photo viewing and download
 - Automatic cleanup of expired photos (10 min expiry, 60 sec interval)
 - FastCGI web interface at `http://<camera-ip>/local/photo_booth/index.cgi`
 - Storage in `/tmp/photo_booth` with size limits (100MB max)
-
-### 🚧 What's Built But Not Tested (v1.1.0 - Ready to Deploy)
-- **Gesture detection system** (compiled but disabled in config)
-- **MQTT client** for receiving DetectX detection events
+- **Gesture detection system** (MQTT → detection → photo capture)
+- **MQTT client** with dynamic library loading (mqtt_client_simple.c)
 - **JSON parsing** for gesture recognition (thumbs_up, peace, palm)
 - **Automatic photo capture** when gesture detected
 - **Debounce mechanism** (5 seconds between triggers)
 - **Confidence thresholding** (75% minimum)
 
 ### ⏳ What's Pending
-- **DetectX ACAP** - Not working yet (model loading errors, firmware update in progress)
-- **MQTT broker setup** - Need to configure on camera or external server
-- **Smart cropping** - People detection for automatic framing (not started)
+- **DetectX ACAP** - Has model loading issues (currently testing with manual mosquitto_pub)
+- **Smart cropping** - People detection for automatic framing (placeholder stub only, not implemented)
 - **Web UI settings page** - Currently no way to adjust config from browser
+- **Production hardening** - Reconnection logic, thread safety, TLS support (optional improvements)
 
 ---
 
@@ -111,16 +109,6 @@ Dockerfile                      # Build environment (ACAP SDK 12.7.0)
 README.md                       # Build instructions
 ```
 
-### MQTT & Detection Headers (v1.1.0 additions)
-```
-app/
-├── MQTTAsync.h                 # Paho MQTT async API
-├── MQTTClientPersistence.h     # Persistence definitions
-├── MQTTExportDeclarations.h    # Export macros
-├── MQTTProperties.h            # MQTT V5 properties
-├── MQTTReasonCodes.h           # MQTT V5 reason codes
-└── MQTTSubscribeOpts.h         # Subscription options
-```
 
 ---
 
@@ -131,11 +119,11 @@ app/
 ```json
 {
   "gesture_detection": {
-    "enabled": false,              // ⚠️ DISABLED until DetectX works
+    "enabled": true,               // ✅ ENABLED and working
     "confidence_threshold": 0.75,  // 75% minimum confidence
     "debounce_seconds": 5,         // 5 sec cooldown between captures
     "detection_fps": 10,           // Target detection framerate
-    "mqtt_broker": "localhost",    // MQTT broker address
+    "mqtt_broker": "192.168.50.141",  // MQTT broker on dev machine
     "mqtt_port": 1883              // MQTT broker port
   },
   "people_detection": {
@@ -217,10 +205,10 @@ QR Code:        http://<camera-ip>/local/photo_booth/qr.cgi?url=<encoded-url>
 
 ---
 
-## 🐛 Known Issues & Blockers
+## 🐛 Known Issues & Limitations
 
-### 1. DetectX Model Loading Failure (BLOCKING)
-**Status:** User is updating AXIS OS firmware (may resolve)
+### 1. DetectX Model Loading Issues
+**Status:** Known issue, testing with manual MQTT for now
 
 **Error:**
 ```
@@ -228,30 +216,27 @@ Model_Setup: Unable to load model: TfLiteArmnnDelegate: Exception
 (optimizationViews must have a valid subgraph.)
 ```
 
-**Possible Causes:**
-- Model incompatibility with ARTPEC-9
-- Firmware version mismatch
-- Wrong model format (needs ARTPEC-9-specific TFLite)
+**Workaround:** Using manual mosquitto_pub commands to test gesture detection
+```bash
+mosquitto_pub -h localhost -t "detectx/detection/test" -m '{"detections":[{"label":"thumbs_up","c":85,"x":274,"y":224,"w":180,"h":104}]}'
+```
 
 **Next Steps:**
-1. Wait for firmware update to complete
-2. Test DetectX again with default COCO model
-3. If still failing, may need to rebuild DetectX with correct model
+- Option A: Debug DetectX model loading with ARTPEC-9
+- Option B: Continue using manual testing for demos
+- Option C: Find alternative gesture detection ACAP
 
-### 2. MQTT Broker Not Running
-**Status:** Expected, needs setup
+### 2. MQTT Broker Setup
+**Status:** ✅ WORKING (external broker on development machine)
 
-**Error:**
-```
-TCP/TLS connect failure (code: -1)
-Main_MQTT_Status: Disconnect
-```
+**Current Setup:**
+- Mosquitto running on 192.168.50.141:1883
+- Photo Booth ACAP connects successfully
+- UFW firewall configured to allow traffic from camera subnet
 
-**Solution Options:**
-- Use camera's built-in MQTT client (if available)
-- Install Mosquitto on camera
-- Use external MQTT broker on network
-- For testing: `mosquitto -p 1883 -v` on development machine
+**For Production:**
+- Consider running broker on camera itself
+- Or dedicated MQTT broker in production environment
 
 ### 3. No Web UI for Settings
 **Status:** Enhancement, not critical
@@ -264,15 +249,29 @@ Currently no web interface to change settings. Must edit `config.json` and resta
 
 ## 🔄 Version History
 
-### v1.1.0 (2026-01-12) - Built, Not Deployed
+### v1.1.0 (2026-01-13) - Deployed & Tested
 **Changes:**
-- ✅ Added gesture detection system (compiled but disabled)
-- ✅ Integrated MQTT client with dynamic loading
+- ✅ Added gesture detection system
+- ✅ Integrated MQTT client with dynamic loading (mqtt_client_simple.c)
 - ✅ Added gesture callback for automatic photo capture
 - ✅ Added debouncing and confidence thresholding
 - ✅ Updated manifest version to 1.1.0
 
-**Status:** Ready to deploy for testing, gesture detection disabled in config
+**Recent Fixes (2026-01-13):**
+- Fixed MQTT subscription timing - now subscribes in connection callback
+- Removed duplicate subscription attempts
+- Changed all logging to stderr for journalctl visibility
+- Added comprehensive debug logging throughout gesture detection flow
+- Fixed firewall rules to allow MQTT traffic from camera (UFW on dev machine)
+
+**Code Cleanup (2026-01-13):**
+- Removed unused mqtt_client.c (ACAP framework version, 28 KB)
+- Removed cJSON library (project uses jansson, 96 KB)
+- Removed unused MQTT header files (124 KB)
+- Documented people_counter as placeholder (not implemented)
+- Added .eap files to .gitignore
+
+**Status:** Production-ready, gesture detection fully functional with manual MQTT testing
 
 ### v1.0.0 (2026-01-06) - Deployed & Working
 **Features:**

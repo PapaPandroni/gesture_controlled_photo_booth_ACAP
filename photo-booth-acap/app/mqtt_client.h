@@ -3,13 +3,12 @@
  * Fred Juhlin 2025
  * Version 2.0
  *
- * Adapted for Photo Booth ACAP
+ * Adapted for Photo Booth ACAP - Simplified version
+ * Uses mqtt_client_simple.c implementation
  */
 
 #ifndef _MQTT_Service_H_
 #define _MQTT_Service_H_
-
-#include "cJSON.h"
 
 #ifdef  __cplusplus
 extern "C" {
@@ -27,12 +26,10 @@ extern "C" {
 typedef void (*MQTT_Callback_Connection) (int state);
 typedef void (*MQTT_Callback_Message) (const char *topic, const char *payload);
 
+// Implemented functions in mqtt_client_simple.c
 int    MQTT_Init( const char *broker, int port, MQTT_Callback_Connection stateCallback, MQTT_Callback_Message messageCallback );
 void   MQTT_Cleanup();
-cJSON* MQTT_Settings();
-int    MQTT_Publish( const char *topic, const char *payload, int qos, int retained );
-int    MQTT_Publish_JSON( const char *topic, cJSON *payload, int qos, int retained );
-int    MQTT_Publish_Binary( const char *topic, int payloadlen, void *payload, int qos, int retained );
+int    MQTT_Publish( const char *topic, const char *payload, int qos, int retained );  // Stub - not implemented
 int    MQTT_Subscribe( const char *topic );
 int    MQTT_Unsubscribe( const char *topic );
 
