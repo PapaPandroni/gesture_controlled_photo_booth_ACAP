@@ -1,0 +1,33 @@
+{
+  "gesture_detection": {
+    "enabled": true,
+    "confidence_threshold": 0.75,
+    "debounce_seconds": 5,
+    "detection_fps": 10,
+    "mqtt_broker": "192.168.50.141",
+    "mqtt_port": 1883
+  },
+  "people_detection": {
+    "enabled": true,
+    "auto_crop": true,
+    "min_crop_width": 1280,
+    "min_crop_height": 720,
+    "padding_percent": 10,
+    "max_people_count": 10
+  },
+  "storage": {
+    "max_storage_mb": 100,
+    "expiry_minutes": 10,
+    "cleanup_interval_seconds": 60,
+    "delete_after_download": false
+  },
+  "webserver": {
+    "port": 8080,
+    "enable_cors": true
+  },
+  "camera": {
+    "width": 3840,
+    "height": 2160,
+    "framerate": 10
+  }
+}

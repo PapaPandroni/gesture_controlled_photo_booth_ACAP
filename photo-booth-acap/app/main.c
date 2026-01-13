@@ -32,23 +32,30 @@ static void on_gesture_detected(GestureType gesture, int confidence) {
         default: return;  // Ignore unknown gestures
     }
 
+    fprintf(stderr, "Callback: on_gesture_detected called with gesture=%d (%s), confidence=%d\n",
+            gesture, gesture_name, confidence);
+
     // Only trigger capture for thumbs_up and peace gestures
     if (gesture != GESTURE_THUMBS_UP && gesture != GESTURE_PEACE) {
-        printf("Gesture detected: %s (ignoring, not a trigger gesture)\n", gesture_name);
+        fprintf(stderr, "Gesture detected: %s (ignoring, not a trigger gesture)\n", gesture_name);
         return;
     }
 
-    printf("Photo triggered by %s gesture (confidence: %d%%)\n", gesture_name, confidence);
+    fprintf(stderr, "Photo triggered by %s gesture (confidence: %d%%)\n", gesture_name, confidence);
 
     // Capture photo
     size_t jpeg_size = 0;
+    fprintf(stderr, "Capturing JPEG...\n");
     void *jpeg_data = image_handler_capture_jpeg(&jpeg_size);
 
     if (jpeg_data && jpeg_size > 0) {
+        fprintf(stderr, "JPEG captured: %zu bytes\n", jpeg_size);
         char *filepath = storage_save_photo(jpeg_data, jpeg_size);
         if (filepath) {
-            printf("Photo saved: %s\n", filepath);
+            fprintf(stderr, "Photo saved: %s\n", filepath);
             free(filepath);
+        } else {
+            fprintf(stderr, "Failed to save photo to storage\n");
         }
         free(jpeg_data);
     } else {

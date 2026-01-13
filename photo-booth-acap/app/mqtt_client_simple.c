@@ -132,7 +132,7 @@ static int load_mqtt_library(void) {
     return 0;
 }
 
-int MQTT_Init(MQTT_Callback_Connection stateCallback, MQTT_Callback_Message messageCallback) {
+int MQTT_Init(const char *broker, int port, MQTT_Callback_Connection stateCallback, MQTT_Callback_Message messageCallback) {
     connection_callback = stateCallback;
     message_callback = messageCallback;
 
@@ -140,9 +140,10 @@ int MQTT_Init(MQTT_Callback_Connection stateCallback, MQTT_Callback_Message mess
         return -1;
     }
 
-    // Create MQTT client - use localhost broker
+    // Create MQTT client with provided broker and port
     char serverURI[128];
-    snprintf(serverURI, sizeof(serverURI), "tcp://localhost:1883");
+    snprintf(serverURI, sizeof(serverURI), "tcp://%s:%d", broker, port);
+    printf("MQTT: Connecting to broker at %s\n", serverURI);
 
     char clientId[64];
     snprintf(clientId, sizeof(clientId), "photo_booth_%d", getpid());
@@ -208,7 +209,7 @@ int MQTT_Subscribe(const char *topic) {
         return -1;
     }
 
-    printf("MQTT: Subscribed to: %s\n", topic);
+    fprintf(stderr, "MQTT: Subscribed to: %s\n", topic);
     return 0;
 }
 

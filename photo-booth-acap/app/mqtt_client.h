@@ -27,7 +27,7 @@ extern "C" {
 typedef void (*MQTT_Callback_Connection) (int state);
 typedef void (*MQTT_Callback_Message) (const char *topic, const char *payload);
 
-int    MQTT_Init( MQTT_Callback_Connection stateCallback, MQTT_Callback_Message messageCallback );
+int    MQTT_Init( const char *broker, int port, MQTT_Callback_Connection stateCallback, MQTT_Callback_Message messageCallback );
 void   MQTT_Cleanup();
 cJSON* MQTT_Settings();
 int    MQTT_Publish( const char *topic, const char *payload, int qos, int retained );

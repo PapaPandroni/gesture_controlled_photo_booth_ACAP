@@ -59,7 +59,12 @@ static void on_mqtt_message(const char *topic, const char *payload) {
         if (gesture != GESTURE_NONE) {
             fprintf(stderr, "Gesture: Detected %s (confidence: %d%%)\n", label, confidence);
             g_last_trigger = now;
-            g_callback(gesture, confidence);
+            if (g_callback) {
+                fprintf(stderr, "Gesture: Invoking callback\n");
+                g_callback(gesture, confidence);
+            } else {
+                fprintf(stderr, "Gesture: Warning - no callback registered!\n");
+            }
             break;  // Only trigger once per message
         }
     }
@@ -69,6 +74,19 @@ static void on_mqtt_message(const char *topic, const char *payload) {
 
 static void on_mqtt_connection(int state) {
     fprintf(stderr, "Gesture: MQTT connection state: %d\n", state);
+    fprintf(stderr, "Gesture: g_running=%d, topic='%s'\n", g_running, g_config.mqtt_topic);
+
+    // Subscribe when connected (state 4 = MQTT_CONNECTED)
+    if (state == 4 && g_running) {
+        fprintf(stderr, "Gesture: Attempting to subscribe to %s\n", g_config.mqtt_topic);
+        if (MQTT_Subscribe(g_config.mqtt_topic) == 0) {
+            fprintf(stderr, "Gesture: Subscribed to %s\n", g_config.mqtt_topic);
+        } else {
+            fprintf(stderr, "Gesture: Failed to subscribe to %s\n", g_config.mqtt_topic);
+        }
+    } else {
+        fprintf(stderr, "Gesture: Skipping subscription (state=%d, running=%d)\n", state, g_running);
+    }
 }
 
 int gesture_detector_init(const GestureDetectorConfig *config) {
@@ -79,8 +97,8 @@ int gesture_detector_init(const GestureDetectorConfig *config) {
 
     memcpy(&g_config, config, sizeof(GestureDetectorConfig));
 
-    // Initialize MQTT client
-    if (MQTT_Init(on_mqtt_connection, on_mqtt_message) != 0) {
+    // Initialize MQTT client with broker configuration
+    if (MQTT_Init(config->mqtt_broker, config->mqtt_port, on_mqtt_connection, on_mqtt_message) != 0) {
         fprintf(stderr, "Gesture: Failed to initialize MQTT\n");
         return -1;
     }
@@ -96,17 +114,13 @@ void gesture_detector_set_callback(GestureCallback callback) {
 }
 
 int gesture_detector_start(void) {
+    fprintf(stderr, "Gesture: gesture_detector_start() called, g_initialized=%d, g_running=%d\n",
+            g_initialized, g_running);
     if (!g_initialized) return -1;
     if (g_running) return 0;
 
-    // Subscribe to DetectX detection topic
-    if (MQTT_Subscribe(g_config.mqtt_topic) != 0) {
-        fprintf(stderr, "Gesture: Failed to subscribe to %s\n", g_config.mqtt_topic);
-        return -1;
-    }
-
     g_running = true;
-    fprintf(stderr, "Gesture detector started, subscribed to: %s\n", g_config.mqtt_topic);
+    fprintf(stderr, "Gesture detector started, waiting for MQTT connection to subscribe to: %s\n", g_config.mqtt_topic);
     return 0;
 }
 
