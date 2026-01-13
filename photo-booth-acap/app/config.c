@@ -10,6 +10,8 @@ void config_init_defaults(AppConfig *config) {
     config->gesture.confidence_threshold = 0.75f;
     config->gesture.debounce_seconds = 5;
     config->gesture.detection_fps = 10;
+    strncpy(config->gesture.mqtt_broker, "localhost", sizeof(config->gesture.mqtt_broker) - 1);
+    config->gesture.mqtt_port = 1883;
 
     // People detection defaults
     config->people.enabled = true;
@@ -61,6 +63,12 @@ int config_load_from_file(const char *filename, AppConfig *config) {
 
         if ((val = json_object_get(gesture, "detection_fps")) && json_is_integer(val))
             config->gesture.detection_fps = (int)json_integer_value(val);
+
+        if ((val = json_object_get(gesture, "mqtt_broker")) && json_is_string(val))
+            strncpy(config->gesture.mqtt_broker, json_string_value(val), sizeof(config->gesture.mqtt_broker) - 1);
+
+        if ((val = json_object_get(gesture, "mqtt_port")) && json_is_integer(val))
+            config->gesture.mqtt_port = (int)json_integer_value(val);
     }
 
     // Parse people_detection section

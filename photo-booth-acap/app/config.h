@@ -9,6 +9,8 @@ typedef struct {
     float confidence_threshold;
     int debounce_seconds;
     int detection_fps;
+    char mqtt_broker[256];
+    int mqtt_port;
 } GestureConfig;
 
 // People detection configuration

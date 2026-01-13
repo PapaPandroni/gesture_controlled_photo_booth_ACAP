@@ -1,9 +1,11 @@
 {
   "gesture_detection": {
-    "enabled": true,
+    "enabled": false,
     "confidence_threshold": 0.75,
     "debounce_seconds": 5,
-    "detection_fps": 10
+    "detection_fps": 10,
+    "mqtt_broker": "localhost",
+    "mqtt_port": 1883
   },
   "people_detection": {
     "enabled": true,

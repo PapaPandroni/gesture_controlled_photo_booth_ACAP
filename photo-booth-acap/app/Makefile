@@ -3,6 +3,7 @@ SRCS = main.c \
        webserver.c \
        image_handler.c \
        gesture_detector.c \
+       mqtt_client_simple.c \
        people_counter.c \
        qr_generator.c \
        storage_manager.c \
@@ -20,6 +21,8 @@ LDLIBS += -ljansson          # Phase 2: Configuration system
 LDLIBS += -lfcgi             # Phase 7: FastCGI web server
 # Phase 6: QR generation (custom implementation, no external libs)
 LDLIBS += -lpthread -lm
+# MQTT client uses dlopen() to dynamically load Paho MQTT library at runtime
+LDLIBS += -ldl               # For dynamic library loading (dlopen)
 LDLIBS += $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_PATH) pkg-config --libs $(PKGS))
 
 # Compiler flags
