@@ -1,0 +1,16 @@
+# Build artifacts
+*.eap
+app/debug/
+
+# Docker artifacts
+.dockerignore
+
+# Editor artifacts
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS artifacts
+.DS_Store
+Thumbs.db
