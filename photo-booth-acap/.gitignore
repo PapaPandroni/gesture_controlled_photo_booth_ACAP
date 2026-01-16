@@ -14,3 +14,4 @@ app/debug/
 # OS artifacts
 .DS_Store
 Thumbs.db
+pb_build/
