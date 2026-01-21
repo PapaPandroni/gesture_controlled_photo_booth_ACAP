@@ -48,14 +48,16 @@ static void on_mqtt_message(const char *topic, const char *payload) {
         }
 
         GestureType gesture = GESTURE_NONE;
-        // Support multiple label formats (HaGRID, RumiaGIT dataset, original)
+        // Support multiple label formats (HaGRID/HandGestures ACAP, custom models)
         if (strcmp(label, "thumbs_up") == 0 || strcmp(label, "like") == 0 ||
             strcmp(label, "Thumbs up") == 0 || strcmp(label, "Thumbs Up") == 0) {
             gesture = GESTURE_THUMBS_UP;
-        } else if (strcmp(label, "peace") == 0 || strcmp(label, "Peace") == 0) {
+        } else if (strcmp(label, "peace") == 0 || strcmp(label, "Peace") == 0 ||
+                   strcmp(label, "two") == 0) {
             gesture = GESTURE_PEACE;
         } else if (strcmp(label, "palm") == 0 || strcmp(label, "stop") == 0 ||
-                   strcmp(label, "Stop") == 0 || strcmp(label, "Palm") == 0) {
+                   strcmp(label, "Stop") == 0 || strcmp(label, "Palm") == 0 ||
+                   strcmp(label, "five") == 0) {
             gesture = GESTURE_PALM;
         }
 

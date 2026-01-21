@@ -1,7 +1,7 @@
 {
   "gesture_detection": {
     "enabled": true,
-    "confidence_threshold": 0.75,
+    "confidence_threshold": 0.50,
     "debounce_seconds": 5,
     "detection_fps": 10,
     "mqtt_broker": "192.168.50.141",
