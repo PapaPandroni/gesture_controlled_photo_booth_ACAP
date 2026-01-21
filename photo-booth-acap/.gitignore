@@ -1,5 +1,4 @@
 # Build artifacts
-*.eap
 app/debug/
 
 # Docker artifacts
